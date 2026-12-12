@@ -1,7 +1,7 @@
 # pr-review
 
 Claude (既定は Opus 5.5) で PR をレビューし、Claude の指摘が0件だったときだけ
-[Codex の GPT-6.2 Astra](https://developers.openai.com/api/docs/models/gpt-6.2-astra)
+[Codex の GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol)
 で続けてレビューする再利用可能ワークフロー。チェックはモデルごとに
 (`claude-review` / `codex-review`) 出す。指摘は1件につき1つの解決可能なレビュースレッドに
 し、件数サマリーは指摘を出したモデルの分を1件投稿する。両方が0件なら
@@ -182,7 +182,7 @@ secret に入れる場合も、手元の `~/.codex/auth.json` ではなく
 ## effort の決め方
 
 ベースブランチとの差分の変更行数 (追加 + 削除) で effort を決める。Claude と
-GPT-6.2 Astra は effort の段階名 (`low`〜`max`) が同じなので、両方に同じ値を渡す。
+GPT-6.2 Sol は effort の段階名 (`low`〜`max`) が同じなので、両方に同じ値を渡す。
 
 | 変更行数 | effort |
 | --- | --- |
@@ -247,7 +247,7 @@ Claude は `track_progress: false` の agent モードで、checkout 済みの P
 結果は `--json-schema` による `structured_output` から取得し、HTML 加工されたコメントは
 取得元に使わない。
 
-Codex は GPT-6.2 Astra で差分と関連コードを読み、同じ形式の最終回答を返す。
+Codex は GPT-6.2 Sol で差分と関連コードを読み、同じ形式の最終回答を返す。
 [permission profile](https://learn.chatgpt.com/docs/permissions) で、checkout 先・差分と
 最小限の実行用ファイルだけを読み取り許可し、`CODEX_HOME` を明示的に拒否する。
 シェルにジョブの環境変数を引き継がず、書き込み・ネットワーク・承認による権限拡張も
@@ -576,7 +576,7 @@ Claude は読み取り専用ツールと構造化出力だけを使う。`--tool
 | `oauth_token_parameter` | string | `/pr-review/oauth-token` | トークンを入れた SSM パラメータ名 |
 | `codex_review` | boolean | `true` | Claude の指摘が0件のとき、続けて Codex でもレビューするか |
 | `codex_fallback` | boolean | `true` | 廃止。`false` を渡すと `codex_review: false` と同じ。v1 の呼び出し側を壊さないために残してある |
-| `codex_model` | string | `gpt-6.2-astra` | Codex のレビューに使う OpenAI モデル |
+| `codex_model` | string | `gpt-6.2-sol` | Codex のレビューに使う OpenAI モデル |
 | `codex_effort` | string | `""` | Codex の reasoning effort。空文字なら `effort` と同じ決め方 |
 | `codex_timeout_minutes` | number | `20` | Codex のステップのタイムアウト。超えたら `codex-review` を error にする |
 | `codex_auth_parameter` | string | `/pr-review/codex-auth-json` | Codex `auth.json` を入れた SSM パラメータ名 |

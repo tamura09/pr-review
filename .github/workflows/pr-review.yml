@@ -130,7 +130,7 @@ on:
         description: "Codex のレビューに使う OpenAI モデル"
         type: string
         required: false
-        default: "gpt-6.2-astra"
+        default: "gpt-6.2-sol"
       codex_effort:
         description: >-
           Codex の reasoning effort (low / medium / high / xhigh / max)。
@@ -1059,8 +1059,6 @@ jobs:
           }
           PROFILE
           sudo apparmor_parser --replace /etc/apparmor.d/bwrap
-          # gpt-6.2-astra は 0.162.0 では model_not_found (「ChatGPT アカウントの Codex では
-          # 未対応」) で起動直後に落ちる。0.166.0 で通ることを確認した
           npm install --global @openai/codex@0.172.0
 
       # Claude と同じく、失敗しても job は止めず最後のステップで codex-review を
@@ -1506,7 +1504,7 @@ jobs:
               let result;
               try {
                 if (isCodex) {
-                  // 閉じフェンスを付けずに終わる回答がある (gpt-6.2-astra で実測)。
+                  // 閉じフェンスを付けずに終わる回答がある (Codex で実測)。
                   // 末尾まで閉じていないブロックも1つとして数える
                   const blocks = [...raw.matchAll(/^```json\s*\n([\s\S]*?)(?:^```[ \t]*$|(?![\s\S]))/gm)];
                   if (blocks.length !== 1) throw new Error("invalid JSON block");
