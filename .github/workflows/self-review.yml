@@ -35,7 +35,7 @@ concurrency:
   cancel-in-progress: true
 
 # トークンはこのリポジトリの secret には置かず、SSM から OIDC で読む。
-# ロールの信頼ポリシーは repository_id の列挙と pull_request に加え、job_workflow_ref が
+# ロールの信頼ポリシーは tamura09 所有と pull_request に加え、job_workflow_ref が
 # tamura09/pr-review/.github/workflows/pr-review.yml@* であることを要求する。
 # ローカル参照でも job_workflow_ref はこのリポジトリの pr-review.yml になるので、
 # このリポジトリもそのまま対象に入る (ref は refs/pull/<n>/merge)。
