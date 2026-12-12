@@ -51,12 +51,19 @@ reusable workflow は呼び出され側 (このリポジトリ) の secret を�
 | 定義 | `tamura09/aws-terraform` の `base/iam.tf` と `regions/ap-northeast-1/claude_pr_review_secrets.tf` |
 
 ロールの信頼ポリシーは `repo:tamura09/*:pull_request` と
-`repo:tamura09@82946547/*:pull_request` のワイルドカード。リポジトリを新しく
-作っても追記が要らない。owner 部分を固定してあるのは、`tamura09*` と書くと
-第三者が `tamura09` で始まる別のアカウント名を取ったときに一致してしまうため。
+`repo:tamura09@82946547/*:pull_request` の sub に加え、使っているリポジトリの
+`repository_id` を列挙して絞ってある。owner 部分を固定してあるのは、`tamura09*` と
+書くと第三者が `tamura09` で始まる別のアカウント名を取ったときに一致してしまうため。
 許可しているのは `pull_request` イベントだけで、fork からの PR は
 `id-token: write` をもらえないので、公開リポジトリ経由で外部がこのロールを
 引くことはできない。
+
+さらに `job_workflow_ref` が `tamura09/pr-review/.github/workflows/pr-review.yml@*`
+であることを要求している。OIDC トークンを取った job がこの再利用ワークフローで
+なければ引けないので、呼び出し側のリポジトリに push できる人が、PR に
+`aws ssm get-parameter` のステップを足しても認証情報は読めない。呼び出し側は
+`@<sha>` で固定していて SHA がリポジトリごとにずれるため、ref はワイルドカードに
+してある。新しいリポジトリから使うときは、`repository_id` の列挙に追記が要る。
 
 ## 使い方
 
