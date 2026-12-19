@@ -934,7 +934,7 @@ jobs:
         continue-on-error: true
         # Opus 5.5 は Claude Code 2.1.280 以上でないと claude_code_version_too_old で
         # 起動直後に落ちる。v1.0.232 は 2.1.280 を入れる (v1.0.231 は 2.1.278)。
-        uses: anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b # v1.0.289
+        uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
         with:
           # Codex のジョブでは式の時点で空にし、Claude の token を展開しない
           claude_code_oauth_token: >-
@@ -1022,7 +1022,7 @@ jobs:
         id: codex_node
         if: ${{ always() && steps.codex_auth.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
 
