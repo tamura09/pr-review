@@ -1364,6 +1364,7 @@ jobs:
           EFFORT_OUTCOME: ${{ steps.effort.outcome }}
           RESTORE_OUTCOME: ${{ steps.restore_review.outcome }}
           RESTORED: ${{ steps.restore_review.outputs.restored }}
+          CLAUDE_CLI_OUTCOME: ${{ steps.claude_cli.outcome }}
           MODEL_OUTCOME: ${{ matrix.reviewer == 'codex' && steps.codex.outcome || steps.claude.outcome }}
           CODEX_REVIEW: ${{ steps.codex.outputs.final-message }}
           CLAUDE_REVIEW: ${{ steps.claude.outputs.structured_output }}
@@ -1434,6 +1435,9 @@ jobs:
               }
               if (!restored && process.env.EFFORT_OUTCOME !== "success") {
                 throw new Error("effort を決められませんでした");
+              }
+              if (!restored && !isCodex && process.env.CLAUDE_CLI_OUTCOME === "failure") {
+                throw new Error("Claude Code をインストールできませんでした");
               }
               if (!restored && process.env.MODEL_OUTCOME !== "success") {
                 throw new Error("レビューを完了できませんでした");
