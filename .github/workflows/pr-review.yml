@@ -1,4 +1,4 @@
-# Claude と Codex (OpenAI) の2つで PR をレビューする再利用可能ワークフロー。
+# 既定は Claude のみ。codex_review: true で Codex を再有効化できる。
 #
 # まず Claude がレビューし、指摘が0件だったときだけ Codex が続けてレビューする。
 # Claude が何か挙げた PR は直してから再レビューになるので、その時点で別の
@@ -39,7 +39,7 @@ on:
         description: "レビューに使う Claude モデル。空文字にすると Claude Code の既定に従う"
         type: string
         required: false
-        default: "claude-opus-5-5"
+        default: "claude-opus-5-6"
       effort:
         description: >-
           Claude と Codex の effort (low / medium / high / xhigh / max)。
@@ -116,10 +116,10 @@ on:
         required: false
         default: "/pr-review/oauth-token"
       codex_review:
-        description: "Claude の指摘が0件のとき、続けて Codex でもレビューするか。false なら Claude だけ"
+        description: "Claude の指摘が0件のとき、続けて Codex でもレビューするか。既定は false（Claude のみ）"
         type: boolean
         required: false
-        default: true
+        default: false
       # 未定義の入力を渡すと呼び出し側が startup_failure になるので、v1 の間は残す
       codex_fallback:
         description: "廃止。codex_review を使う。false を渡すと codex_review: false と同じく Codex を止める"
@@ -913,6 +913,44 @@ jobs:
             echo "AWS_SESSION_TOKEN="
           } >> "${GITHUB_ENV}"
 
+      # npm の無いセルフホストランナーでも次のステップが動くようにする。
+      # 用意に失敗してもランナーに npm があれば続けられるので、結果は次の条件に含めない。
+      - name: Set up Node.js for Claude Code
+        if: >-
+          ${{ !cancelled() && matrix.reviewer == 'claude' &&
+          steps.restore_review.outputs.restored != 'true' &&
+          steps.effort.outcome == 'success' &&
+          (steps.token_source.outputs.from_ssm == 'false' ||
+           steps.oauth_token.outcome == 'success') }}
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+
+      # 固定中のアクションに同梱された CLI では Opus 5.6 のサポートを確認できないため、
+      # 5.6 が追加された 2.1.354 を新規レビューで使う。
+      - name: Install Claude Code
+        id: claude_cli
+        if: >-
+          ${{ !cancelled() && matrix.reviewer == 'claude' &&
+          steps.restore_review.outputs.restored != 'true' &&
+          steps.effort.outcome == 'success' &&
+          (steps.token_source.outputs.from_ssm == 'false' ||
+           steps.oauth_token.outcome == 'success') }}
+        timeout-minutes: 3
+        continue-on-error: true
+        env:
+          CLAUDE_CODE_VERSION: "2.1.354"
+        run: |
+          set -euo pipefail
+          install_dir="$(mktemp -d "${RUNNER_TEMP}/pr-review-claude.XXXXXX")"
+          cd "${install_dir}"
+          npm install --no-audit --no-fund --no-save --package-lock=false "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+          executable="${install_dir}/node_modules/.bin/claude"
+          "${executable}" --version
+          echo "executable=${executable}" >> "${GITHUB_OUTPUT}"
+
       # 失敗しても job は止めず、最後のステップで claude-review を error にする。
       # 利用枠超過・認証切れ・max-turns 到達などで Claude の実行が落ちた場合が対象。
       #
@@ -928,12 +966,8 @@ jobs:
           always() &&
           steps.restore_review.outputs.restored != 'true' &&
           matrix.reviewer == 'claude' &&
-          steps.effort.outcome == 'success' &&
-          (steps.token_source.outputs.from_ssm == 'false' ||
-           steps.oauth_token.outcome == 'success')
+          steps.claude_cli.outcome == 'success'
         continue-on-error: true
-        # Opus 5.5 は Claude Code 2.1.280 以上でないと claude_code_version_too_old で
-        # 起動直後に落ちる。v1.0.232 は 2.1.280 を入れる (v1.0.231 は 2.1.278)。
         uses: anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b # v1.0.289
         with:
           # Codex のジョブでは式の時点で空にし、Claude の token を展開しない
@@ -941,6 +975,7 @@ jobs:
             ${{ matrix.reviewer == 'claude' && (secrets.claude_code_oauth_token || steps.oauth_token.outputs.token) || '' }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
           track_progress: false
+          path_to_claude_code_executable: ${{ steps.claude_cli.outputs.executable }}
           claude_args: |
             --json-schema '{"type":"object","properties":{"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string","minLength":1},"line":{"type":"integer","minimum":1},"side":{"type":"string","enum":["LEFT","RIGHT"]},"body":{"type":"string","minLength":1},"reopen":{"type":"string"}},"required":["path","line","side","body"],"additionalProperties":false}}},"required":["summary","findings"],"additionalProperties":false}'
             --settings '{"permissions":{"blockReadsOutsideWorkingDirectories":true}}'
@@ -1344,6 +1379,7 @@ jobs:
           EFFORT_OUTCOME: ${{ steps.effort.outcome }}
           RESTORE_OUTCOME: ${{ steps.restore_review.outcome }}
           RESTORED: ${{ steps.restore_review.outputs.restored }}
+          CLAUDE_CLI_OUTCOME: ${{ steps.claude_cli.outcome }}
           MODEL_OUTCOME: ${{ matrix.reviewer == 'codex' && steps.codex.outcome || steps.claude.outcome }}
           CODEX_REVIEW: ${{ steps.codex.outputs.final-message }}
           CLAUDE_REVIEW: ${{ steps.claude.outputs.structured_output }}
@@ -1414,6 +1450,9 @@ jobs:
               }
               if (!restored && process.env.EFFORT_OUTCOME !== "success") {
                 throw new Error("effort を決められませんでした");
+              }
+              if (!restored && !isCodex && process.env.CLAUDE_CLI_OUTCOME === "failure") {
+                throw new Error("Claude Code をインストールできませんでした");
               }
               if (!restored && process.env.MODEL_OUTCOME !== "success") {
                 throw new Error("レビューを完了できませんでした");
