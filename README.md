@@ -1,11 +1,9 @@
 # pr-review
 
-Claude (既定は Opus 5.5) で PR をレビューし、Claude の指摘が0件だったときだけ
-[Codex の GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol)
-で続けてレビューする再利用可能ワークフロー。チェックはモデルごとに
-(`claude-review` / `codex-review`) 出す。指摘は1件につき1つの解決可能なレビュースレッドに
-し、件数サマリーは指摘を出したモデルの分を1件投稿する。両方が0件なら
-「指摘なし」を1件だけ投稿する。
+Claude Opus 5.6 で PR をレビューし、`claude-review` チェックを投稿する再利用可能ワークフロー。
+Codex は既定でスキップする。`codex_review: true` を指定すると、Claude の指摘が0件のときだけ
+[Codex の GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol) で続けてレビューする。
+指摘は1件につき1つの解決可能なレビュースレッドにし、件数サマリーは指摘を出したモデルの分を1件投稿する。
 **レビューを投稿するだけで、マージも承認もしない。** 判断は人間がする。
 
 effort はどちらも PR の変更行数で切り替える (→ [effort の決め方](#effort-の決め方))。
@@ -69,7 +67,7 @@ owner を固定してあるのは、`tamura09*` と書くと第三者が `tamura
 
 ### 1. Codex OAuth 認証を SSM に入れる
 
-Codex のレビューに要る (`codex_review: false` なら不要)。CI 専用のセッションを
+Codex を有効にする場合 (`codex_review: true`) にだけ要る。CI 専用のセッションを
 一時ディレクトリでログインして作り、その `auth.json` を SSM に入れる。
 
 ```bash
@@ -206,7 +204,7 @@ GPT-6.2 Sol は effort の段階名 (`low`〜`max`) が同じなので、両方�
 変えたい場合は `codex_effort` を指定する。不正な値ならそのモデルは起動せず、
 そのチェックは error になる。
 
-## 2つのレビューの動作
+## Codex を有効にした場合の動作
 
 まず Claude のジョブ (`review / claude`) が走り、投稿まで終えて指摘が0件だったときだけ
 Codex のジョブ (`review / codex`) が続けて走る。Claude が何か挙げた PR は直してから
@@ -295,7 +293,7 @@ COMMENTED レビューを追加するため、タイムラインの「reviewed�
 effort、workflow run URL を付ける。Codex のサマリーには目印の HTML コメント
 (`<!-- pr-review:codex -->`) も付ける。失敗時はチェックを `error` にし、原因を表示する。
 
-Codex を止めて Claude だけにしたい場合は `codex_review: false` にする。
+既定の Claude のみの運用では、Codex のジョブをスキップし、`codex-review` コミットステータスは作らない。
 
 ## 並列版からの更新後は古い run を再実行しない
 
@@ -463,9 +461,11 @@ workflow run を起動する。JSON として解析でき、認証情報の検�
 マージできない。通常の PR コメントへの返信には、この解決必須設定は適用されない。
 
 レビュー完了前やレビュー失敗時のマージも止める場合は、
-**Require status checks to pass before merging** に `claude-review` と `codex-review` を
-登録する。`codex_review: false` または `codex_fallback: false` の場合は `claude-review`
-だけを必須にする。fork、draft、`skip_authors` 対象の PR ではチェックを投稿しないため、
+**Require status checks to pass before merging** に `claude-review` を登録する。
+`codex-review` を必須にしているリポジトリは、無効が既定のこの版に切り替える前に
+ブランチ保護・Ruleset の必須チェックから外すか、呼び出し側で `codex_review: true` を指定する。
+チェックを必須のまま Codex を無効にすると、チェックが投稿されずマージできない。
+コミット SHA 固定の呼び出しは、参照先を更新するまでは旧版のまま。fork、draft、`skip_authors` 対象の PR ではチェックを投稿しないため、
 必須チェックを登録する場合は、それらの PR が待機したままになる運用にも注意する。
 管理者や bypass 権限にも制限を適用するかは、ブランチ保護・Ruleset 側で設定する。
 ワークフロー自体はリポジトリの保護設定を変更しない。
@@ -567,7 +567,7 @@ Claude は読み取り専用ツールと構造化出力だけを使う。`--tool
 | --- | --- | --- | --- |
 | `focus` | string | (上記4観点) | レビュー観点。指定すると既定の観点を**上書き**する |
 | `extra_instructions` | string | `""` | リポジトリ固有の追加指示。観点は残したまま末尾に足される |
-| `model` | string | `claude-opus-5-5` | レビューに使う Claude のモデル。空文字なら Claude Code の既定 |
+| `model` | string | `claude-opus-5-6` | レビューに使う Claude のモデル。空文字なら Claude Code の既定 |
 | `effort` | string | `""` | Claude と Codex の effort (`low` / `medium` / `high` / `xhigh` / `max`)。空文字なら変更行数で決める |
 | `small_pr_max_lines` | number | `500` | 変更行数がこれ以下なら effort を `low` にする |
 | `large_pr_min_lines` | number | `1501` | 変更行数がこれ以上なら effort を `high` にする |
@@ -581,7 +581,7 @@ Claude は読み取り専用ツールと構造化出力だけを使う。`--tool
 | `aws_role_to_assume` | string | `arn:aws:iam::222165754930:role/github-actions-pr-review` | トークンを読むために OIDC で引くロール |
 | `aws_region` | string | `ap-northeast-1` | パラメータのあるリージョン |
 | `oauth_token_parameter` | string | `/pr-review/oauth-token` | トークンを入れた SSM パラメータ名 |
-| `codex_review` | boolean | `true` | Claude の指摘が0件のとき、続けて Codex でもレビューするか |
+| `codex_review` | boolean | `false` | Claude の指摘が0件のとき、続けて Codex でもレビューするか |
 | `codex_fallback` | boolean | `true` | 廃止。`false` を渡すと `codex_review: false` と同じ。v1 の呼び出し側を壊さないために残してある |
 | `codex_model` | string | `gpt-6.2-sol` | Codex のレビューに使う OpenAI モデル |
 | `codex_effort` | string | `""` | Codex の reasoning effort。空文字なら `effort` と同じ決め方 |
