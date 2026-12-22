@@ -326,6 +326,9 @@ Renovate の実行 (毎日 08:00 JST、または手で dispatch) が1回挟ま�
 **破壊的変更を入れるときは `v2` を切って呼び出し側を移す。** `v1` は「v1 系の最新」で
 あって「特定のコミット」ではない。入力名や既定値を非互換に変えると、main にマージした
 時点で全リポジトリに伝播する。
+例外として、`codex_review` の既定値を `false` にした変更は `v1` のまま入れた。2026-12-23 に
+全呼び出し側の `main` のブランチ保護と Ruleset を調べ、`codex-review` を必須チェックにしている
+リポジトリが無く、マージ不能になる相手がいないことを確かめたため。
 
 以前は呼び出し側を `@v1` のままにしていた。「タグを書き換えられる相手は呼び出し側の
 ワークフローファイル自体も書き換えられるので、SHA 固定で防げる相手がいない」という
@@ -671,8 +674,8 @@ Dependabot の PR もレビューしたい場合は、`schedule` で main 上か
 
 ## 注意点
 
-- **Claude の認証が切れると両方のチェックが赤くなる。** Claude が投稿まで終えないと
-  Codex は走らず、`codex-review` も error (`Claude のレビューが完了しなかったため未実行`)
+- **Claude の認証が切れると `claude-review` が赤くなる。** `codex_review: true` の場合は、
+  Claude が投稿まで終えないと Codex は走らず、`codex-review` も error (`Claude のレビューが完了しなかったため未実行`)
   になる。Codex の認証が切れたときは `codex-review` だけが error になる。Claude は毎回、
   Codex は Claude の指摘が0件のたびに読むので、Codex 側の失効は Claude が0件を返す
   PR まで気づけない。
@@ -715,16 +718,16 @@ Dependabot の PR もレビューしたい場合は、`schedule` で main 上か
 - **AWS が単一障害点になる。** ロールの信頼ポリシーやパラメータを壊すと、
   全リポジトリのレビューが同時に止まる。secret を各リポジトリに置いていた頃は
   リポジトリごとに独立していた。
-- **消費するのはサブスクリプションの利用枠。** Claude は毎回、ChatGPT は Claude の
-  指摘が0件のときだけ使う。
+- **消費するのはサブスクリプションの利用枠。** Claude は毎回使う。ChatGPT は
+  `codex_review: true` の場合に、Claude の指摘が0件のときだけ使う。
   push のたびに走る (同一 PR への連続 push は `concurrency` で古い実行をキャンセル
   する)。effort を行数で変えているのはこのため。`with: model:` は Claude のモデル
   だけを変える。Codex のモデルは `codex_model` で変える。
-- **Codex OAuth 認証も失効しうる。** 通常の refresh は workflow が SSM へ保存する。
+- **Codex OAuth 認証も失効しうる (`codex_review: true` の場合)。** 通常の refresh は workflow が SSM へ保存する。
   refresh 自体が拒否された場合 (ログに `refresh_token_reused` など) は、
   [1. の手順](#1-codex-oauth-認証を-ssm-に入れる) で CI 専用のセッションを作り直し、
   `/pr-review/codex-auth-json` を上書きする。それまで `codex-review` は error になる。
-- **Codex の refresh は複数リポジトリの実行が重なると競合しうる。** Claude の指摘が
+- **Codex の refresh は複数リポジトリの実行が重なると競合しうる (`codex_review: true` の場合)。** Claude の指摘が
   0件の PR では Codex が走るので、同じ `auth.json` を読んだ実行が同時に refresh しうる。`concurrency` はリポジトリをまたげないので直列化できない。
   負けた側の `codex-review` が認証エラーになったら、再実行すれば SSM の新しい方を読む。
   それでも通らなければ 1. の手順で CI 専用のセッションを作り直す。
