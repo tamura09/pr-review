@@ -924,7 +924,7 @@ jobs:
            steps.oauth_token.outcome == 'success') }}
         timeout-minutes: 3
         continue-on-error: true
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
 
@@ -968,7 +968,7 @@ jobs:
           matrix.reviewer == 'claude' &&
           steps.claude_cli.outcome == 'success'
         continue-on-error: true
-        uses: anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b # v1.0.289
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           # Codex のジョブでは式の時点で空にし、Claude の token を展開しない
           claude_code_oauth_token: >-
@@ -1057,7 +1057,7 @@ jobs:
         id: codex_node
         if: ${{ always() && steps.codex_auth.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
 
