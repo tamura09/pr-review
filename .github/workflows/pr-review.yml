@@ -765,7 +765,9 @@ jobs:
           # 読む前のこのステップで、モデル名に使う文字だけかを見る。下の claude_args は
           # inputs.model ではなく、ここを通った値だけを使う。
           if [ -n "${CLAUDE_MODEL}" ] && ! [[ "${CLAUDE_MODEL}" =~ ^[A-Za-z0-9][][A-Za-z0-9._:/@-]*$ ]]; then
-            echo "::error::model に使えない文字が含まれています (英数字と . _ : / @ - [ ] だけ。先頭は英数字)"
+            reason="model に使えない文字が含まれています (英数字と . _ : / @ - [ ] だけ。先頭は英数字)"
+            echo "::error::${reason}"
+            echo "failure=${reason}" >> "${GITHUB_OUTPUT}"
             exit 1
           fi
           echo "model=${CLAUDE_MODEL}" >> "${GITHUB_OUTPUT}"
@@ -1389,6 +1391,7 @@ jobs:
           CODEX_ENABLED: ${{ inputs.codex_review && inputs.codex_fallback }}
           CODEX_DIFF_FAILURE: ${{ steps.review_diff.outputs.codex_failure }}
           EFFORT_OUTCOME: ${{ steps.effort.outcome }}
+          EFFORT_FAILURE: ${{ steps.effort.outputs.failure }}
           RESTORE_OUTCOME: ${{ steps.restore_review.outcome }}
           RESTORED: ${{ steps.restore_review.outputs.restored }}
           CLAUDE_CLI_OUTCOME: ${{ steps.claude_cli.outcome }}
@@ -1461,7 +1464,7 @@ jobs:
                 throw new Error(process.env.CODEX_DIFF_FAILURE || "PR差分を取得できませんでした");
               }
               if (!restored && process.env.EFFORT_OUTCOME !== "success") {
-                throw new Error("effort を決められませんでした");
+                throw new Error(process.env.EFFORT_FAILURE || "effort を決められませんでした");
               }
               if (!restored && !isCodex && process.env.CLAUDE_CLI_OUTCOME === "failure") {
                 throw new Error("Claude Code をインストールできませんでした");
