@@ -743,7 +743,7 @@ jobs:
       # ロックファイルは生成物で、1行の依存追加でも数百行動くため数えない。
       # バイナリは numstat が "-" を返すので数えない。
       #
-      # effort の値が不正なときはここで落とす。モデルは起動せず、
+      # effort と model の値が不正なときはここで落とす。モデルは起動せず、
       # チェックは error になる。黙って既定に戻すと設定ミスに気づけない。
       - name: Decide review effort
         id: effort
@@ -756,8 +756,22 @@ jobs:
             ${{ matrix.reviewer == 'codex' && (inputs.codex_effort || inputs.effort) || inputs.effort }}
           SMALL_PR_MAX_LINES: ${{ inputs.small_pr_max_lines }}
           LARGE_PR_MIN_LINES: ${{ inputs.large_pr_min_lines }}
+          CLAUDE_MODEL: ${{ matrix.reviewer == 'claude' && inputs.model || '' }}
         run: |
           set -euo pipefail
+
+          # claude_args は action がシェル風に分割するので、空白や引用符を含む値をそのまま
+          # つなぐと、呼び出し側から任意の CLI 引数 (--mcp-config など) を足せる。認証情報を
+          # 読む前のこのステップで、モデル名に使う文字だけかを見る。下の claude_args は
+          # inputs.model ではなく、ここを通った値だけを使う。
+          if [ -n "${CLAUDE_MODEL}" ] && ! [[ "${CLAUDE_MODEL}" =~ ^[A-Za-z0-9][][A-Za-z0-9._:/@-]*$ ]]; then
+            reason="model に使えない文字が含まれています (英数字と . _ : / @ - [ ] だけ。先頭は英数字)"
+            echo "::error::${reason}"
+            echo "failure=${reason}" >> "${GITHUB_OUTPUT}"
+            exit 1
+          fi
+          echo "model=${CLAUDE_MODEL}" >> "${GITHUB_OUTPUT}"
+
           changed_lines="$(git diff --numstat "${MERGE_BASE}" HEAD -- . \
               ':(exclude,glob)**/pnpm-lock.yaml' \
               ':(exclude,glob)**/package-lock.json' \
@@ -988,7 +1002,7 @@ jobs:
             --max-turns ${{ inputs.max_turns }}
             --effort ${{ steps.effort.outputs.effort }}
             --add-dir ${{ runner.temp }}/pr-review
-            ${{ inputs.model && format('--model {0}', inputs.model) || '' }}
+            ${{ steps.effort.outputs.model && format('--model {0}', steps.effort.outputs.model) || '' }}
           prompt: |
             この PR をレビューしてください。**マージも承認もファイル変更もしないでください。**
             判断するのは人間です。あなたの仕事は、人間が見落とすと困るものを挙げること。
@@ -1377,6 +1391,7 @@ jobs:
           CODEX_ENABLED: ${{ inputs.codex_review && inputs.codex_fallback }}
           CODEX_DIFF_FAILURE: ${{ steps.review_diff.outputs.codex_failure }}
           EFFORT_OUTCOME: ${{ steps.effort.outcome }}
+          EFFORT_FAILURE: ${{ steps.effort.outputs.failure }}
           RESTORE_OUTCOME: ${{ steps.restore_review.outcome }}
           RESTORED: ${{ steps.restore_review.outputs.restored }}
           CLAUDE_CLI_OUTCOME: ${{ steps.claude_cli.outcome }}
@@ -1449,7 +1464,7 @@ jobs:
                 throw new Error(process.env.CODEX_DIFF_FAILURE || "PR差分を取得できませんでした");
               }
               if (!restored && process.env.EFFORT_OUTCOME !== "success") {
-                throw new Error("effort を決められませんでした");
+                throw new Error(process.env.EFFORT_FAILURE || "effort を決められませんでした");
               }
               if (!restored && !isCodex && process.env.CLAUDE_CLI_OUTCOME === "failure") {
                 throw new Error("Claude Code をインストールできませんでした");
