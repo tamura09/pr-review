@@ -571,7 +571,7 @@ Claude は読み取り専用ツールと構造化出力だけを使う。`--tool
 | --- | --- | --- | --- |
 | `focus` | string | (上記4観点) | レビュー観点。指定すると既定の観点を**上書き**する |
 | `extra_instructions` | string | `""` | リポジトリ固有の追加指示。観点は残したまま末尾に足される |
-| `model` | string | `claude-opus-5-6` | レビューに使う Claude のモデル。空文字なら Claude Code の既定 |
+| `model` | string | `claude-opus-5-6` | レビューに使う Claude のモデル。空文字なら Claude Code の既定。英数字と `. _ : / @ - [ ]` 以外を含む値は、認証情報を読む前にエラーにする |
 | `effort` | string | `""` | Claude と Codex の effort (`low` / `medium` / `high` / `xhigh` / `max`)。空文字なら変更行数で決める |
 | `small_pr_max_lines` | number | `500` | 変更行数がこれ以下なら effort を `low` にする |
 | `large_pr_min_lines` | number | `1501` | 変更行数がこれ以上なら effort を `high` にする |
